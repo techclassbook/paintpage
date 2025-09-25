@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>미로 게임 메이커 - Canva Code</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      box-sizing: border-box;
+    }
+    /* 전반 배경을 하얀색으로 */
+    body { background: #ffffff; }
+    canvas { touch-action: none; }
+    .card-hover { transition: transform .2s ease, box-shadow .2s ease; }
+    .card-hover:hover { transform: translateY(-4px); box-shadow: 0 10px 25px rgba(0,0,0,.15); }
+    .game-character { position: absolute; width: 28px; height: 28px; z-index: 10; transition: transform .12s ease; pointer-events: none; }
+    .draw-canvas { border: 3px solid #6366f1; border-radius: 12px; background: #fff; }
+    .scroll-smooth { scroll-behavior: smooth; }
+
+    /* 그리드(미로/플레이) 기본 바탕을 하얀색으로 */
+    .grid-wrap { background: #ffffff; }
+    /* 칸 사이 경계는 연한 회색 */
+    .grid-gap { gap: 2px; }
+    .grid-border { padding: 2px; background: #e5e7eb; border-radius: 12px; }
+
+    /* 벽 타일은 이미지가 깔리도록 (예비 클래스, JS에서도 설정) */
+    .wall-tile {
+      background-color: #ffffff;
+      background-size: 30px 30px;
+      background-repeat: repeat;
+      image-rendering: crisp-edges;
+      border-radius: 2px;
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,0.06);
+    }
+  </style>
+</head>
+<body class="min-h-screen p-4 scroll-smooth">
+  <div class="max-w-7xl mx-auto bg-white rounded-2xl shadow-2xl overflow-hidden">
+    <!-- Header -->
+    <header class="bg-gradient-to-r from-rose-500 via-amber-400 to-yellow-300 text-white p-6 text-center">
+      <h1 class="text-3xl md:text-4xl font-extrabold">🎮 미로 게임 메이커</h1>
+      <p class="mt-2 text-white/90">직접 그리고, 만들고, 플레이하고, 갤러리에 공유해요!</p>
+      <div id="userInfo" class="mt-2 text-white/80 text-sm"></div>
+    </header>
+
+    <!-- Tabs -->
+    <nav class="flex flex-wrap justify-center gap-2 bg-slate-50 border-b border-slate-200 p-3">
+      <button class="tab-btn px-4 py-2 rounded-full font-semibold text-slate-600 bg-white shadow active" data-tab="draw">🎨 그리기</button>
+      <button class="tab-btn px-4 py-2 rounded-full font-semibold text-slate-600 bg-white shadow" data-tab="maze">🏗️ 미로 만들기</button>
+      <button class="tab-btn px-4 py-2 rounded-full font-semibold text-slate-600 bg-white shadow" data-tab="play">🎮 게임 플레이</button>
+      <button class="tab-btn px-4 py-2 rounded-full font-semibold text-slate-600 bg-white shadow" data-tab="gallery">🖼️ 갤러리</button>
+    </nav>
+
+    <!-- Content -->
+    <main class="p-6 md:p-8 space-y-10">
+      <!-- Draw Tab -->
+      <section id="tab-draw" class="tab-panel block">
+        <div class="bg-sky-50 border border-sky-300 rounded-xl p-4 md:p-5">
+          <h3 class="text-sky-700 font-bold mb-2">그리기 안내</h3>
+          <ul class="text-sky-800/90 text-sm leading-relaxed">
+            <li>• 상단에서 그릴 대상을 고르고, 색상과 브러시 굵기를 선택하세요.</li>
+            <li>• 마우스 드래그 또는 터치로 부드러운 선을 그릴 수 있어요.</li>
+            <li>• 저장을 누르면 캐릭터/적/아이템 그림이 게임에 적용돼요.</li>
+          </ul>
+        </div>
+
+        <!-- Drawing target tabs -->
+        <div class="flex flex-wrap gap-2 justify-center mt-4">
+          <button class="draw-target-btn px-4 py-2 rounded-full font-semibold text-white bg-indigo-600 active" data-target="character">주인공</button>
+          <button class="draw-target-btn px-4 py-2 rounded-full font-semibold text-indigo-600 bg-indigo-50" data-target="enemy">적</button>
+          <button class="draw-target-btn px-4 py-2 rounded-full font-semibold text-indigo-600 bg-indigo-50" data-target="item">아이템</button>
+        </div>
+
+        <div class="grid md:grid-cols-2 gap-6 mt-6 items-start">
+          <!-- Canvas column -->
+          <div class="space-y-3">
+            <div class="w-full max-w-sm mx-auto aspect-square draw-canvas overflow-hidden">
+              <canvas id="characterCanvas" width="400" height="400" class="w-full h-full block"></canvas>
+              <canvas id="enemyCanvas" width="400" height="400" class="w-full h-full hidden"></canvas>
+              <canvas id="itemCanvas" width="400" height="400" class="w-full h-full hidden"></canvas>
+            </div>
+            <div class="flex items-center justify-center gap-3">
+              <button id="eraserBtn" class="px-4 py-2 rounded-full font-semibold bg-slate-100 text-slate-700">🧹 지우개</button>
+              <button id="clearCanvasBtn" class="px-4 py-2 rounded-full font-semibold bg-rose-100 text-rose-700">🗑️ 전체 지우기</button>
+              <button id="saveDrawingsBtn" class="px-4 py-2 rounded-full font-semibold bg-emerald-500 text-white">💾 그림 저장</button>
+            </div>
+          </div>
+
+          <!-- Tools column -->
+          <div class="space-y-6">
+            <div>
+              <h4 class="font-bold text-slate-700 mb-2">색상</h4>
+              <div class="grid grid-cols-8 gap-2 max-w-sm">
+                <button class="color-swatch w-9 h-9 rounded-full ring-2 ring-slate-300" style="background:#000000" data-color="#000000"></button>
+                <button class="color-swatch w-9 h-9 rounded-full" style="background:#ef4444" data-color="#ef4444"></button>
+                <button class="color-swatch w-9 h-9 rounded-full" style="background:#f59e0b" data-color="#f59e0b"></button>
+                <button class="color-swatch w-9 h-9 rounded-full" style="background:#10b981" data-color="#10b981"></button>
+                <button class="color-swatch w-9 h-9 rounded-full" style="background:#3b82f6" data-color="#3b82f6"></button>
+                <button class="color-swatch w-9 h-9 rounded-full" style="background:#8b5cf6" data-color="#8b5cf6"></button>
+                <button class="color-swatch w-9 h-9 rounded-full" style="background:#f472b6" data-color="#f472b6"></button>
+                <button class="color-swatch w-9 h-9 rounded-full" style="background:#fef08a" data-color="#fef08a"></button>
+              </div>
+            </div>
+
+            <div>
+              <h4 class="font-bold text-slate-700 mb-2">브러시 굵기: <span id="brushSizeLabel" class="text-indigo-600 font-extrabold">10</span></h4>
+              <input id="brushSize" type="range" min="2" max="40" value="10" class="w-full accent-indigo-600" />
+              <p class="text-slate-500 text-sm mt-1">브러시 굵기를 바꿔보세요. 선은 자동으로 매끄럽게 이어져요.</p>
+            </div>
+
+            <div>
+              <h4 class="font-bold text-slate-700 mb-2">팁</h4>
+              <ul class="text-slate-600 text-sm list-disc pl-5 space-y-1">
+                <li>지우개는 다시 색상을 선택하면 해제돼요.</li>
+                <li>터치 화면도 자연스럽게 작동해요.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Maze Tab -->
+      <section id="tab-maze" class="tab-panel hidden">
+        <div class="bg-sky-50 border border-sky-300 rounded-xl p-4 md:p-5">
+          <h3 class="text-sky-700 font-bold mb-2">미로 만들기 안내</h3>
+          <ul class="text-sky-800/90 text-sm leading-relaxed">
+            <li>• 격자 크기를 정하고, 아래 버튼으로 요소를 선택해 칸을 클릭해 배치하세요.</li>
+            <li>• 시작(초록), 목표(빨강), 아이템(노랑), 적(보라), 벽(벽이미지)을 구성하세요.</li>
+            <li>• <strong>플레이어는 항상 왼쪽 위 첫 번째 칸에서 시작해요!</strong></li>
+          </ul>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-3 mt-4">
+          <label class="font-semibold text-slate-700">격자 크기</label>
+          <select id="gridSize" class="px-3 py-2 rounded-lg border border-slate-300">
+            <option value="10">10x10</option>
+            <option value="15" selected>15x15</option>
+            <option value="20">20x20</option>
+          </select>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-2 mt-4">
+          <button class="maze-mode-btn px-3 py-2 rounded-full bg-slate-100 text-slate-700" data-mode="wall">🧱 벽</button>
+          <button class="maze-mode-btn px-3 py-2 rounded-full bg-slate-100 text-slate-700" data-mode="goal">🔴 목표</button>
+          <button class="maze-mode-btn px-3 py-2 rounded-full bg-slate-100 text-slate-700" data-mode="item">💎 아이템</button>
+          <button class="maze-mode-btn px-3 py-2 rounded-full bg-slate-100 text-slate-700" data-mode="enemy">👾 적</button>
+          <button id="clearMazeBtn" class="px-3 py-2 rounded-full bg-rose-100 text-rose-700">🗑️ 미로 지우기</button>
+        </div>
+
+        <div class="flex justify-center mt-6">
+          <div id="mazeGrid" class="grid grid-gap grid-border grid-wrap rounded-xl"></div>
+        </div>
+
+        <div class="flex flex-wrap justify-center gap-4 text-sm mt-4">
+          <span class="inline-flex items-center gap-2"><span class="w-4 h-4 rounded bg-emerald-400 border border-slate-700"></span>시작 (고정)</span>
+          <span class="inline-flex items-center gap-2"><span class="w-4 h-4 rounded bg-rose-400 border border-slate-700"></span>목표</span>
+          <span class="inline-flex items-center gap-2"><span class="w-4 h-4 rounded bg-amber-400 border border-slate-700"></span>아이템</span>
+          <span class="inline-flex items-center gap-2"><span class="w-4 h-4 rounded bg-violet-500 border border-slate-700"></span>적</span>
+          <span class="inline-flex items-center gap-2"><span class="w-4 h-4 rounded bg-white border border-slate-700"></span>바탕(하양)</span>
+        </div>
+      </section>
+
+      <!-- Play Tab -->
+      <section id="tab-play" class="tab-panel hidden">
+        <div class="bg-sky-50 border border-sky-300 rounded-xl p-4 md:p-5">
+          <h3 class="text-sky-700 font-bold mb-2">게임 플레이 안내</h3>
+          <ul class="text-sky-800/90 text-sm leading-relaxed">
+            <li>• 방향키로 이동해요. 벽은 통과할 수 없어요.</li>
+            <li>• 💎 아이템을 모두 모은 뒤 🎯 목표에 도달하면 승리!</li>
+            <li>• 👾 적과 닿으면 게임 오버!</li>
+            <li>• <strong>항상 왼쪽 위 첫 번째 칸에서 시작해요!</strong></li>
+          </ul>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-4 text-lg font-bold text-slate-700 mt-4">
+          <span>🎯 목표: 아이템 모두 수집 + 목표 도달</span>
+          <span id="moveCount" class="px-3 py-1 rounded-full bg-white border">이동 횟수: 0</span>
+          <span id="itemCount" class="px-3 py-1 rounded-full bg-white border">아이템: 0/0</span>
+          <span id="score" class="px-3 py-1 rounded-full bg-white border">점수: 0</span>
+        </div>
+
+        <div class="relative flex flex-col items-center gap-4 mt-6">
+          <div id="gameGrid" class="grid grid-gap grid-border grid-wrap relative shadow-inner"></div>
+          <div id="successMessage" class="hidden absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
+  <div class="px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-green-500 text-white font-bold shadow-xl">🎉 축하합니다! 미로를 완주했어요!</div>
+</div>
+          <div id="gameOverMessage" class="hidden absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
+  <div class="px-5 py-3 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 text-white font-bold shadow-xl">💀 게임 오버! 적에게 잡혔어요!</div>
+</div>
+          <div class="flex flex-wrap gap-2">
+            <button id="resetGameBtn" class="px-4 py-2 rounded-full font-semibold bg-indigo-600 text-white">🔄 다시 시작</button>
+            <button id="saveToGalleryBtn" class="px-4 py-2 rounded-full font-semibold bg-emerald-500 text-white">💾 갤러리에 저장</button>
+          </div>
+
+          <!-- 저장 모달: 제목/제작자 입력 -->
+          <div id="saveModal" class="hidden absolute inset-0 z-30 bg-black/40 flex items-center justify-center">
+            <div class="w-full max-w-sm bg-white rounded-2xl p-5 shadow-2xl">
+              <h3 class="text-lg font-bold text-slate-800 mb-3">갤러리에 저장</h3>
+              <div class="space-y-3">
+                <div>
+                  <label class="block text-sm font-semibold text-slate-600 mb-1">게임 이름</label>
+                  <input id="modalTitleInput" type="text" placeholder="예: 나의 첫 미로" class="w-full px-3 py-2 rounded-lg border focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+                </div>
+                <div>
+                  <label class="block text-sm font-semibold text-slate-600 mb-1">제작자</label>
+                  <input id="modalAuthorInput" type="text" placeholder="당신의 이름" class="w-full px-3 py-2 rounded-lg border focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                  <button id="cancelSaveBtn" class="px-4 py-2 rounded-full bg-slate-100 text-slate-700">취소</button>
+                  <button id="confirmSaveBtn" class="px-4 py-2 rounded-full bg-indigo-600 text-white">저장</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Gallery Tab -->
+      <section id="tab-gallery" class="tab-panel hidden">
+        <div class="bg-sky-50 border border-sky-300 rounded-xl p-4 md:p-5">
+          <h3 class="text-sky-700 font-bold mb-2">게임 갤러리</h3>
+          <ul class="text-sky-800/90 text-sm leading-relaxed">
+            <li>• 저장한 게임을 모아보고, 클릭하면 불러오거나 플레이할 수 있어요.</li>
+            <li>• 샘플 게임도 추가해볼 수 있어요.</li>
+            <li>• 각 사용자마다 개별적으로 게임이 저장돼요.</li>
+          </ul>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-3 mt-4">
+          <div class="text-slate-500 text-sm">저장은 플레이 탭의 "갤러리에 저장" 버튼에서 할 수 있어요.</div>
+          <button id="loadSamplesBtn" class="px-4 py-2 rounded-full font-semibold bg-indigo-600 text-white">🎮 샘플 게임 추가</button>
+        </div>
+
+        <div id="galleryGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mt-6">
+          <div class="col-span-full text-center text-slate-500 bg-white border rounded-xl p-10">아직 저장된 게임이 없어요. 만들어서 저장해보세요!</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // 벽 벽돌무늬 SVG(Base64/UTF-8) — 외부 이미지 없이 사용
+    const WALL_SVG = "data:image/svg+xml;utf8,\
+<svg xmlns='http://www.w3.org/2000/svg' width='30' height='30'>\
+<rect width='30' height='30' fill='%23a3a3a3'/>\
+<path d='M0 10h30 M0 20h30 M0 0h30' stroke='%23cfcfcf' stroke-width='2' opacity='0.8'/>\
+<path d='M0 5h15 M15 15h15 M0 25h15' stroke='%23909090' stroke-width='2' opacity='0.7'/>\
+</svg>";
+
+    // 멀티유저 지원: 사용자별 고유 ID 생성
+    let userId = localStorage.getItem('mazeGameUserId');
+    if (!userId) {
+      userId = 'user_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+      localStorage.setItem('mazeGameUserId', userId);
+    }
+
+    function getUserKey() {
+      return `mazeGames_${userId}`;
+    }
+
+    // 사용자 정보 표시
+    document.getElementById('userInfo').textContent = `사용자 ID: ${userId.substr(-8)}`;
+
+    // 상태
+    let currentColor = '#000000';
+    let brushSize = 10;
+    let isEraser = false;
+    let drawing = false;
+    let currentTarget = 'character'; // character | enemy | item
+    let lastPoints = [];
+    let characterData = null, enemyData = null, itemData = null;
+    let mazeMode = 'wall';
+    let mazeData = [];
+    let savedGames = [];
+
+    const canvases = {
+      character: document.getElementById('characterCanvas'),
+      enemy: document.getElementById('enemyCanvas'),
+      item: document.getElementById('itemCanvas')
+    };
+    const ctxs = {
+      character: canvases.character.getContext('2d'),
+      enemy: canvases.enemy.getContext('2d'),
+      item: canvases.item.getContext('2d')
+    };
+
+    // 캔버스 초기 배경 흰색
+    Object.values(ctxs).forEach(c => { c.fillStyle = '#fff'; c.fillRect(0,0,400,400); });
+
+    // Tabs
+    const tabButtons = document.querySelectorAll('.tab-btn');
+    const panels = {
+      draw: document.getElementById('tab-draw'),
+      maze: document.getElementById('tab-maze'),
+      play: document.getElementById('tab-play'),
+      gallery: document.getElementById('tab-gallery')
+    };
+    tabButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        tabButtons.forEach(b => b.classList.remove('active','bg-indigo-600','text-white'));
+        btn.classList.add('active','bg-indigo-600','text-white');
+        Object.values(panels).forEach(p => p.classList.add('hidden'));
+        const name = btn.dataset.tab;
+        panels[name].classList.remove('hidden');
+        if (name === 'play') createGameGrid();
+        if (name === 'maze') updateMazeGridSize();
+        if (name === 'gallery') updateGallery();
+      });
+    });
+
+    // Draw target tabs
+    const drawTargetBtns = document.querySelectorAll('.draw-target-btn');
+    drawTargetBtns.forEach(b=>{
+      b.addEventListener('click', ()=>{
+        drawTargetBtns.forEach(x=>{
+          x.classList.remove('active','bg-indigo-600','text-white');
+          x.classList.add('bg-indigo-50','text-indigo-600');
+        });
+        b.classList.add('active','bg-indigo-600','text-white');
+        b.classList.remove('bg-indigo-50','text-indigo-600');
+        currentTarget = b.dataset.target;
+        Object.values(canvases).forEach(cv => cv.classList.add('hidden'));
+        canvases[currentTarget].classList.remove('hidden');
+        isEraser = false;
+        document.getElementById('eraserBtn').classList.remove('bg-indigo-600','text-white');
+      });
+    });
+
+    // Colors
+    document.querySelectorAll('.color-swatch').forEach(sw => {
+      sw.addEventListener('click', ()=>{
+        document.querySelectorAll('.color-swatch').forEach(s=>s.classList.remove('ring-4','ring-indigo-400'));
+        sw.classList.add('ring-4','ring-indigo-400');
+        currentColor = sw.dataset.color;
+        isEraser = false;
+        document.getElementById('eraserBtn').classList.remove('bg-indigo-600','text-white');
+      });
+    });
+    document.querySelector('.color-swatch')?.classList.add('ring-4','ring-indigo-400');
+
+    // Brush
+    const brushRange = document.getElementById('brushSize');
+    const brushLabel = document.getElementById('brushSizeLabel');
+    brushRange.addEventListener('input', ()=>{
+      brushSize = +brushRange.value;
+      brushLabel.textContent = brushSize;
+    });
+
+    // Eraser
+    document.getElementById('eraserBtn').addEventListener('click', (e)=>{
+      isEraser = !isEraser;
+      e.currentTarget.classList.toggle('bg-indigo-600');
+      e.currentTarget.classList.toggle('text-white');
+    });
+
+    // Clear canvas
+    document.getElementById('clearCanvasBtn').addEventListener('click', ()=>{
+      const c = ctxs[currentTarget], cv = canvases[currentTarget];
+      c.clearRect(0,0,cv.width,cv.height);
+      c.fillStyle = '#fff';
+      c.fillRect(0,0,cv.width,cv.height);
+    });
+
+    // Save drawings
+    document.getElementById('saveDrawingsBtn').addEventListener('click', ()=>{
+      characterData = canvases.character.toDataURL();
+      enemyData = canvases.enemy.toDataURL();
+      itemData = canvases.item.toDataURL();
+      
+      // 현재 그리기 대상에 따라 다음 탭으로 자동 전환
+      if (currentTarget === 'character') {
+        // 주인공 → 적으로 전환
+        switchDrawTarget('enemy');
+        alert('주인공 그림이 저장되었어요! 이제 적을 그려보세요.');
+      } else if (currentTarget === 'enemy') {
+        // 적 → 아이템으로 전환
+        switchDrawTarget('item');
+        alert('적 그림이 저장되었어요! 이제 아이템을 그려보세요.');
+      } else if (currentTarget === 'item') {
+        // 아이템 완료 → 미로 만들기 탭으로 이동
+        alert('아이템 그림이 저장되었어요! 이제 미로를 만들어보세요.');
+        // 미로 탭으로 전환
+        tabButtons.forEach(b=>b.classList.remove('active','bg-indigo-600','text-white'));
+        Object.values(panels).forEach(p=>p.classList.add('hidden'));
+        panels.maze.classList.remove('hidden');
+        document.querySelector('.tab-btn[data-tab="maze"]').classList.add('active','bg-indigo-600','text-white');
+        updateMazeGridSize();
+      }
+    });
+
+    // 그리기 대상 전환 함수
+    function switchDrawTarget(target) {
+      drawTargetBtns.forEach(x=>{
+        x.classList.remove('active','bg-indigo-600','text-white');
+        x.classList.add('bg-indigo-50','text-indigo-600');
+      });
+      const targetBtn = document.querySelector(`[data-target="${target}"]`);
+      if (targetBtn) {
+        targetBtn.classList.add('active','bg-indigo-600','text-white');
+        targetBtn.classList.remove('bg-indigo-50','text-indigo-600');
+      }
+      currentTarget = target;
+      Object.values(canvases).forEach(cv => cv.classList.add('hidden'));
+      canvases[currentTarget].classList.remove('hidden');
+      isEraser = false;
+      document.getElementById('eraserBtn').classList.remove('bg-indigo-600','text-white');
+    }
+
+    // Smooth drawing
+    function getCtx() { return ctxs[currentTarget]; }
+    function addPoint(x,y) {
+      lastPoints.push({x,y});
+      if (lastPoints.length > 16) lastPoints.shift();
+    }
+    function drawSmooth(ctx) {
+      if (lastPoints.length < 2) return;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = brushSize;
+      ctx.strokeStyle = isEraser ? 'rgba(0,0,0,1)' : currentColor;
+      ctx.globalCompositeOperation = isEraser ? 'destination-out' : 'source-over';
+      const pts = lastPoints.slice();
+      if (pts.length === 2) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        ctx.lineTo(pts[1].x, pts[1].y);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i=1; i<pts.length-2; i++){
+        const xc = (pts[i].x + pts[i+1].x)/2;
+        const yc = (pts[i].y + pts[i+1].y)/2;
+        ctx.quadraticCurveTo(pts[i].x, pts[i].y, xc, yc);
+      }
+      const p1 = pts[pts.length-2], p2 = pts[pts.length-1];
+      ctx.quadraticCurveTo(p1.x, p1.y, p2.x, p2.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+    function pointerPos(evt, canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const x = (evt.clientX ?? (evt.touches?.[0]?.clientX || 0)) - rect.left;
+      const y = (evt.clientY ?? (evt.touches?.[0]?.clientY || 0)) - rect.top;
+      return {x, y};
+    }
+    Object.values(canvases).forEach(cv=>{
+      const start = (e)=>{
+        e.preventDefault();
+        drawing = true;
+        lastPoints = [];
+        const p = pointerPos(e, cv);
+        addPoint(p.x, p.y);
+      };
+      const move = (e)=>{
+        if(!drawing) return;
+        const p = pointerPos(e, cv);
+        addPoint(p.x, p.y);
+        drawSmooth(getCtx());
+      };
+      const end = ()=>{
+        drawing = false;
+        lastPoints = [];
+      };
+      cv.addEventListener('pointerdown', start);
+      cv.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', end);
+      cv.addEventListener('touchstart', start, {passive:false});
+      cv.addEventListener('touchmove', move, {passive:false});
+      window.addEventListener('touchend', end, {passive:false});
+    });
+
+    // Maze builder
+    const mazeGridEl = document.getElementById('mazeGrid');
+    const gridSizeSelect = document.getElementById('gridSize');
+    const modeBtns = document.querySelectorAll('.maze-mode-btn');
+    modeBtns.forEach(b=>{
+      b.addEventListener('click', ()=>{
+        modeBtns.forEach(x=>x.classList.remove('bg-indigo-600','text-white'));
+        b.classList.add('bg-indigo-600','text-white');
+        mazeMode = b.dataset.mode;
+      });
+    });
+    document.getElementById('clearMazeBtn').addEventListener('click', clearMaze);
+    gridSizeSelect.addEventListener('change', createMazeGrid);
+
+    function updateMazeGridSize(){
+      mazeGridEl.style.gridTemplateColumns = `repeat(${mazeData.length || +gridSizeSelect.value}, 28px)`;
+    }
+    function createMazeGrid() {
+      const size = +gridSizeSelect.value;
+      mazeData = Array.from({length:size}, ()=>Array.from({length:size}, ()=> 'empty'));
+      renderMazeGrid();
+    }
+    function renderMazeGrid() {
+      const size = mazeData.length;
+      mazeGridEl.innerHTML = '';
+      mazeGridEl.style.gridTemplateColumns = `repeat(${size}, 28px)`;
+      for (let r=0;r<size;r++){
+        for (let c=0;c<size;c++){
+          const cell = document.createElement('button');
+          cell.type='button';
+          cell.className = 'w-7 h-7 flex items-center justify-center text-[12px] bg-white rounded-[4px]';
+          cell.dataset.row = r; cell.dataset.col = c;
+          
+          // 첫 번째 칸(0,0)은 항상 시작점으로 표시
+          if (r === 0 && c === 0) {
+            cell.classList.add('bg-emerald-400');
+            cell.textContent = 'S';
+            cell.style.pointerEvents = 'none'; // 클릭 불가
+          } else {
+            applyMazeCellStyle(cell, mazeData[r][c], true);
+            cell.addEventListener('click', ()=> handleMazeEdit(r,c,cell));
+          }
+          
+          mazeGridEl.appendChild(cell);
+        }
+      }
+    }
+    function handleMazeEdit(r,c,cell){
+      // 첫 번째 칸은 편집 불가
+      if (r === 0 && c === 0) return;
+      
+      const mode = mazeMode;
+      if (mode === 'goal') {
+        document.querySelectorAll('#mazeGrid [data-type="goal"]').forEach(el=>{
+          el.dataset.type='empty';
+          el.style.backgroundImage='';
+          el.className='w-7 h-7 flex items-center justify-center text-[12px] bg-white rounded-[4px]';
+        });
+        for (let i=0;i<mazeData.length;i++){
+          for (let j=0;j<mazeData.length;j++){
+            if (mazeData[i][j]==='goal') mazeData[i][j]='empty';
+          }
+        }
+        mazeData[r][c]='goal';
+      } else if (mode === 'wall') {
+        mazeData[r][c] = mazeData[r][c] === 'wall' ? 'empty' : 'wall';
+      } else if (mode === 'item') {
+        mazeData[r][c] = mazeData[r][c] === 'item' ? 'empty' : 'item';
+      } else if (mode === 'enemy') {
+        mazeData[r][c] = mazeData[r][c] === 'enemy' ? 'empty' : 'enemy';
+      }
+      applyMazeCellStyle(cell, mazeData[r][c], true);
+    }
+    function applyMazeCellStyle(cell, type, builder=false){
+      cell.dataset.type = type;
+      cell.textContent = '';
+      cell.innerHTML = '';
+      cell.style.backgroundImage = '';
+      cell.className = 'w-7 h-7 flex items-center justify-center text-[12px] rounded-[4px]';
+      if (type==='empty') cell.classList.add('bg-white');
+      if (type==='wall') {
+        cell.classList.add('wall-tile', 'bg-white');
+        cell.style.backgroundImage = `url("${WALL_SVG}")`;
+      }
+      if (type==='goal')  { cell.classList.add('bg-rose-400'); if (builder) cell.textContent='G'; }
+      if (type==='item')  {
+        cell.classList.add('bg-amber-400');
+        if (builder) {
+          if (itemData) {
+            const img = document.createElement('img');
+            img.src = itemData;
+            img.className = 'w-[18px] h-[18px]';
+            img.alt = '아이템';
+            img.onerror = function(){ this.src=''; this.alt='이미지 로드 실패'; this.style.display='none'; };
+            cell.appendChild(img);
+          } else {
+            cell.textContent = '💎';
+          }
+        }
+      }
+      if (type==='enemy') {
+        cell.classList.add('bg-violet-500');
+        if (builder) {
+          if (enemyData) {
+            const img = document.createElement('img');
+            img.src = enemyData;
+            img.className = 'w-[18px] h-[18px]';
+            img.alt = '적';
+            img.onerror = function(){ this.src=''; this.alt='이미지 로드 실패'; this.style.display='none'; };
+            cell.appendChild(img);
+          } else {
+            cell.textContent = '👾';
+          }
+        }
+      }
+    }
+    function clearMaze(){
+      for (let r=0;r<mazeData.length;r++){
+        for (let c=0;c<mazeData.length;c++){
+          mazeData[r][c]='empty';
+        }
+      }
+      renderMazeGrid();
+    }
+
+    // Game play
+    const gameGridEl = document.getElementById('gameGrid');
+    const moveCountEl = document.getElementById('moveCount');
+    const itemCountEl = document.getElementById('itemCount');
+    const scoreEl = document.getElementById('score');
+    const successEl = document.getElementById('successMessage');
+    const gameOverEl = document.getElementById('gameOverMessage');
+    const resetBtn = document.getElementById('resetGameBtn');
+    const saveToGalleryBtn = document.getElementById('saveToGalleryBtn');
+
+    const gameState = {
+      playerX:0, playerY:0,
+      startX:0, startY:0,
+      goalX:0, goalY:0,
+      moves:0,
+      gameWon:false, gameOver:false,
+      itemsCollected:0, totalItems:0,
+      enemies:[], items:[],
+      score: 0
+    };
+
+    function createGameGrid(){
+      gameGridEl.innerHTML='';
+      successEl.classList.add('hidden');
+      gameOverEl.classList.add('hidden');
+      if (!mazeData.length){
+        gameGridEl.innerHTML = '<div class="text-slate-700 bg-white border rounded px-4 py-2">먼저 미로를 만들어주세요!</div>';
+        return;
+      }
+      const size = mazeData.length;
+      gameGridEl.style.gridTemplateColumns = `repeat(${size}, 30px)`;
+      gameState.items = [];
+      gameState.enemies = [];
+      gameState.totalItems = 0;
+      gameState.itemsCollected = 0;
+
+      for (let r=0;r<size;r++){
+        for (let c=0;c<size;c++){
+          const cell = document.createElement('div');
+          cell.className = 'w-[30px] h-[30px] flex items-center justify-center text-[14px] rounded-[6px] bg-white';
+          cell.dataset.row = r; cell.dataset.col = c;
+          const t = mazeData[r][c];
+
+          if (t==='wall') {
+            cell.classList.add('wall-tile');
+            cell.style.backgroundImage = `url("${WALL_SVG}")`;
+          }
+          if (t==='goal') { cell.classList.add('bg-rose-400'); cell.textContent='🎯'; gameState.goalX=c; gameState.goalY=r; }
+          if (t==='item') {
+            cell.classList.add('bg-amber-400');
+            if (itemData){
+              const img=document.createElement('img'); img.src=itemData; img.className='w-[26px] h-[26px]'; cell.appendChild(img);
+            } else cell.textContent='💎';
+            gameState.items.push({x:c,y:r,collected:false});
+            gameState.totalItems++;
+          }
+          if (t==='enemy') {
+            cell.classList.add('bg-violet-500');
+            if (enemyData){
+              const img=document.createElement('img'); img.src=enemyData; img.className='w-[26px] h-[26px]'; cell.appendChild(img);
+            } else cell.textContent='👾';
+            gameState.enemies.push({x:c,y:r});
+          }
+          gameGridEl.appendChild(cell);
+        }
+      }
+
+      // Character
+      if (!characterData){
+        const fallback = document.createElement('div');
+        fallback.id='gameCharacter';
+        fallback.className='game-character rounded-full bg-indigo-500 shadow';
+        fallback.style.width='28px'; fallback.style.height='28px';
+        gameGridEl.appendChild(fallback);
+      } else {
+        const img = document.createElement('img');
+        img.id='gameCharacter';
+        img.src=characterData;
+        img.className='game-character rounded';
+        gameGridEl.appendChild(img);
+      }
+
+      // 캐릭터 시작 위치: 항상 첫 번째 칸 (0,0)으로 고정
+      gameState.startX = 0; gameState.startY = 0;
+      gameState.playerX = 0; gameState.playerY = 0;
+      gameState.moves = 0;
+      gameState.gameWon = false;
+      gameState.gameOver = false;
+      updateCharacterPosition();
+      updateMoveAndItems();
+    }
+
+    function updateCharacterPosition(){
+      const ch = document.getElementById('gameCharacter');
+      if (!ch) return;
+      const targetCell = gameGridEl.querySelector(`[data-row="${gameState.playerY}"][data-col="${gameState.playerX}"]`);
+      if (!targetCell) return;
+      const cellRect = targetCell.getBoundingClientRect();
+      const gridRect = gameGridEl.getBoundingClientRect();
+      const x = cellRect.left - gridRect.left + 2;
+      const y = cellRect.top - gridRect.top + 2;
+      ch.style.transform = `translate(${x}px, ${y}px)`;
+    }
+    function updateMoveAndItems(){
+      moveCountEl.textContent = `이동 횟수: ${gameState.moves}`;
+      itemCountEl.textContent = `아이템: ${gameState.itemsCollected}/${gameState.totalItems}`;
+      if (scoreEl) scoreEl.textContent = `점수: ${gameState.score}`;
+    }
+    function tryMove(dx,dy){
+      if (gameState.gameWon || gameState.gameOver) return;
+      const nx = gameState.playerX + dx;
+      const ny = gameState.playerY + dy;
+      const size = mazeData.length;
+      const ch = document.getElementById('gameCharacter');
+
+      if (nx<0||ny<0||nx>=size||ny>=size){
+        if (ch) ch.animate([{filter:'brightness(1)'},{filter:'brightness(1.5)'},{filter:'brightness(1)'}], {duration:150});
+        return;
+      }
+      if (mazeData[ny][nx]==='wall'){
+        if (ch) {
+          ch.animate([
+            { transform: ch.style.transform, filter:'brightness(1)' },
+            { transform: ch.style.transform + ` translate(${dx*2}px, ${dy*2}px)`, filter:'brightness(1.4)' },
+            { transform: ch.style.transform, filter:'brightness(1)' }
+          ], { duration: 160 });
+        }
+        const wallCell = gameGridEl.querySelector(`[data-row="${ny}"][data-col="${nx}"]`);
+        if (wallCell) wallCell.animate([{opacity:1},{opacity:0.7},{opacity:1}],{duration:160});
+        return;
+      }
+
+      gameState.playerX = nx; gameState.playerY = ny; gameState.moves++;
+      updateCharacterPosition();
+      updateMoveAndItems();
+
+      // 아이템
+      gameState.items.forEach(item=>{
+        if (!item.collected && item.x===nx && item.y===ny){
+          item.collected = true;
+          gameState.itemsCollected++;
+          gameState.score += 10; // 아이템 10점
+          const cell = gameGridEl.querySelector(`[data-row="${ny}"][data-col="${nx}"]`);
+          if (cell){ cell.classList.remove('bg-amber-400'); cell.textContent=''; cell.innerHTML=''; }
+          updateMoveAndItems();
+        }
+      });
+
+      // 적 충돌
+      if (gameState.enemies.some(e=>e.x===nx && e.y===ny)){
+        gameState.gameOver = true;
+        gameOverEl.classList.remove('hidden');
+        return;
+      }
+
+      // 목표
+      if (nx===gameState.goalX && ny===gameState.goalY){
+        if (gameState.itemsCollected === gameState.totalItems){
+          gameState.gameWon = true;
+          successEl.classList.remove('hidden');
+        } else {
+          alert(`아이템을 모두 모아야 해요! (${gameState.itemsCollected}/${gameState.totalItems})`);
+        }
+      }
+    }
+    document.addEventListener('keydown', (e)=>{
+      if (panels.play.classList.contains('hidden')) return;
+      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) e.preventDefault();
+      if (e.key==='ArrowUp') tryMove(0,-1);
+      if (e.key==='ArrowDown') tryMove(0,1);
+      if (e.key==='ArrowLeft') tryMove(-1,0);
+      if (e.key==='ArrowRight') tryMove(1,0);
+    });
+    resetBtn.addEventListener('click', ()=>{
+      // 완료/게임오버 후에도 즉시 새로 시작되도록 표시와 상태를 정리하고 다시 구성
+      gameState.gameWon = false;
+      gameState.gameOver = false;
+      gameState.score = 0; // 점수 초기화
+      successEl.classList.add('hidden');
+      gameOverEl.classList.add('hidden');
+      createGameGrid();
+      updateMoveAndItems();
+    });
+
+    // Gallery
+    const galleryGrid = document.getElementById('galleryGrid');
+    document.getElementById('loadSamplesBtn').addEventListener('click', ()=>{
+      const samples = [
+        { id:Date.now(), title:'🌟 첫 번째 모험', author:'샘플', characterData:null, enemyData:null, itemData:null, mazeData:sampleMaze1(), createdAt:'샘플' },
+        { id:Date.now()+1, title:'🔥 도전자의 길', author:'샘플', characterData:null, enemyData:null, itemData:null, mazeData:sampleMaze2(), createdAt:'샘플' }
+      ];
+      savedGames = [...savedGames, ...samples];
+      localStorage.setItem(getUserKey(), JSON.stringify(savedGames));
+      updateGallery();
+      alert('샘플 게임이 추가되었어요!');
+    });
+
+    // 저장 모달 제어
+    const saveModal = document.getElementById('saveModal');
+    const modalTitleInput = document.getElementById('modalTitleInput');
+    const modalAuthorInput = document.getElementById('modalAuthorInput');
+    const cancelSaveBtn = document.getElementById('cancelSaveBtn');
+    const confirmSaveBtn = document.getElementById('confirmSaveBtn');
+
+    saveToGalleryBtn.addEventListener('click', ()=>{
+      if (!mazeData.length){ alert('먼저 미로를 만들어주세요!'); return; }
+      // 기본값 프리필
+      const now = new Date();
+      const mm = String(now.getMonth()+1).padStart(2,'0');
+      const dd = String(now.getDate()).padStart(2,'0');
+      const hh = String(now.getHours()).padStart(2,'0');
+      const mi = String(now.getMinutes()).padStart(2,'0');
+      modalTitleInput.value = modalTitleInput.value || `나의 미로 ${mm}/${dd} ${hh}:${mi}`;
+      modalAuthorInput.value = modalAuthorInput.value || '';
+      saveModal.classList.remove('hidden');
+    });
+
+    cancelSaveBtn.addEventListener('click', ()=>{
+      saveModal.classList.add('hidden');
+    });
+
+    confirmSaveBtn.addEventListener('click', ()=>{
+      const title = (modalTitleInput.value || '').trim();
+      const author = (modalAuthorInput.value || '').trim() || '익명의 제작자';
+      if (!title){ alert('게임 이름을 입력해주세요!'); return; }
+      const data = {
+        id: Date.now(),
+        title,
+        author,
+        characterData, enemyData, itemData,
+        mazeData: JSON.parse(JSON.stringify(mazeData)),
+        createdAt: new Date().toLocaleString()
+      };
+      savedGames.push(data);
+      localStorage.setItem(getUserKey(), JSON.stringify(savedGames));
+      updateGallery();
+      saveModal.classList.add('hidden');
+
+      // 갤러리 탭으로 전환
+      tabButtons.forEach(b=>b.classList.remove('active','bg-indigo-600','text-white'));
+      Object.values(panels).forEach(p=>p.classList.add('hidden'));
+      panels.gallery.classList.remove('hidden');
+      document.querySelector('.tab-btn[data-tab="gallery"]').classList.add('active','bg-indigo-600','text-white');
+
+      // 방금 저장한 카드로 스크롤
+      setTimeout(()=>{
+        const cards = document.querySelectorAll('#galleryGrid > div');
+        const last = cards[cards.length-1];
+        if (last) last.scrollIntoView({behavior:'smooth', block:'center'});
+      }, 50);
+      alert('갤러리에 저장되었습니다! 갤러리 탭에서 확인하세요.');
+    });
+
+    function updateGallery(){
+      if (!savedGames.length){
+        galleryGrid.innerHTML = '<div class="col-span-full text-center text-slate-500 bg-white border rounded-xl p-10">아직 저장된 게임이 없어요. 만들어서 저장해보세요!</div>';
+        return;
+      }
+      galleryGrid.innerHTML = '';
+      savedGames.forEach(g=>{
+        const card = document.createElement('div');
+        card.className='bg-white border rounded-2xl p-4 card-hover flex flex-col';
+        const title = document.createElement('h4');
+        title.className='text-lg font-bold text-indigo-600';
+        title.textContent = g.title;
+        const meta = document.createElement('div');
+        meta.className='text-slate-500 text-sm mb-3';
+        const by = g.author ? ` · 제작: ${g.author}` : '';
+        meta.textContent = `생성: ${g.createdAt}${by} · 크기: ${g.mazeData.length}x${g.mazeData.length}`;
+        const preview = document.createElement('div');
+        preview.className='w-full h-36 rounded-lg bg-slate-50 border flex items-center justify-center text-3xl';
+        preview.textContent='🎮';
+        const actions = document.createElement('div');
+        actions.className='mt-3 grid grid-cols-2 gap-2';
+        const loadBtn = document.createElement('button');
+        loadBtn.className='px-3 py-2 rounded-lg bg-slate-100 text-slate-700';
+        loadBtn.textContent='불러오기';
+        loadBtn.addEventListener('click', (e)=>{ e.stopPropagation(); loadGame(g.id, false); });
+        const playBtn = document.createElement('button');
+        playBtn.className='px-3 py-2 rounded-lg bg-emerald-500 text-white';
+        playBtn.textContent='플레이';
+        playBtn.addEventListener('click', (e)=>{ e.stopPropagation(); loadGame(g.id, true); });
+        actions.appendChild(loadBtn); actions.appendChild(playBtn);
+        card.appendChild(title); card.appendChild(meta); card.appendChild(preview); card.appendChild(actions);
+        galleryGrid.appendChild(card);
+      });
+    }
+
+    function loadGame(id, goPlay=false){
+      const game = savedGames.find(x=>x.id===id);
+      if (!game) return;
+      characterData = game.characterData;
+      enemyData = game.enemyData;
+      itemData = game.itemData;
+      mazeData = JSON.parse(JSON.stringify(game.mazeData));
+      // 미로 화면에 반영
+      renderMazeGrid();
+      // 데이터 적용
+      for (let r=0;r<mazeData.length;r++){
+        for (let c=0;c<mazeData.length;c++){
+          const cell = mazeGridEl.querySelector(`[data-row="${r}"][data-col="${c}"]`);
+          if (r === 0 && c === 0) continue; // 첫 번째 칸은 건드리지 않음
+          applyMazeCellStyle(cell, mazeData[r][c], true);
+        }
+      }
+      alert(`"${game.title}" 게임이 불러와졌어요!`);
+      // 탭 이동
+      tabButtons.forEach(b=>b.classList.remove('active','bg-indigo-600','text-white'));
+      Object.values(panels).forEach(p=>p.classList.add('hidden'));
+      if (goPlay){
+        panels.play.classList.remove('hidden');
+        document.querySelector('.tab-btn[data-tab="play"]').classList.add('active','bg-indigo-600','text-white');
+        createGameGrid();
+      } else {
+        panels.maze.classList.remove('hidden');
+        document.querySelector('.tab-btn[data-tab="maze"]').classList.add('active','bg-indigo-600','text-white');
+      }
+    }
+
+    function sampleMaze1(){
+      const n=10; const m=Array.from({length:n},()=>Array.from({length:n},()=> 'empty'));
+      m[9][9]='goal'; m[5][5]='item'; m[3][7]='enemy';
+      for (let i=2;i<8;i++){ m[i][4]='wall'; m[6][i]='wall'; }
+      return m;
+    }
+    function sampleMaze2(){
+      const n=10; const m=Array.from({length:n},()=>Array.from({length:n},()=> 'empty'));
+      m[8][8]='goal'; m[3][3]='item'; m[6][6]='item'; m[4][2]='enemy'; m[7][5]='enemy';
+      for (let i=0;i<10;i++){ if (i!==1 && i!==8) m[i][5]='wall'; if (i!==3 && i!==6) m[3][i]='wall'; }
+      return m;
+    }
+
+    (function initLoad(){
+      try {
+        const saved = localStorage.getItem(getUserKey());
+        if (saved) savedGames = JSON.parse(saved);
+      } catch(e){}
+      updateGallery();
+    })();
+
+    // 초기 세팅
+    createMazeGrid();
+
+  </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'98473604631eac13',t:'MTc1ODc2ODU5NC4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
